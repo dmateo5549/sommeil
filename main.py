@@ -10,12 +10,9 @@ import datetime as dt
 import sys
 
 import pandas as pd
-
 import matplotlib
-matplotlib.use("Agg")   # backend sans fenêtre, pour machines sans écran
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
-
 from matplotlib.patches import FancyBboxPatch, Patch
 
 FICHIER_XLSX = sys.argv[1] if len(sys.argv) > 1 else "data.xlsx"
@@ -68,6 +65,14 @@ def h21(h):
     return (h - 21.0) % 24.0
 
 
+def format_duree(h):
+    hh = int(h)
+    mm = int(round((h - hh) * 60))
+    if mm == 60:
+        hh, mm = hh + 1, 0
+    return f"{hh}h{mm:02d}"
+
+
 def lire_donnees(fichier):
     df = pd.read_excel(fichier)
     c_jour = colonne(df, "jour")
@@ -106,6 +111,7 @@ def lire_donnees(fichier):
             "weekend": date.weekday() >= 5,
             "lit": (couche, lever),
             "segments": segments,
+            "sommeil": sommeil,
             "eff": eff,
         })
     return nuits
@@ -138,8 +144,11 @@ def tracer(nuits, fichier_png):
         if nuit["weekend"]:
             ax.plot([max(h21(lit0) - 0.18, 0.05)], [y], marker="s", markersize=8,
                     color=C_TEXTE, linestyle="none", zorder=5)
-        ax.text(12.35, y, f"{nuit['eff']:.0f} %", color=C_ROUGE,
-                va="center", ha="left", fontsize=12, clip_on=False)
+        couleur_eff = C_TEXTE if nuit["eff"] >= 85 else C_ROUGE
+        ax.text(12.3, y, format_duree(nuit["sommeil"]), color=C_TEXTE,
+                va="center", ha="left", fontsize=11, clip_on=False)
+        ax.text(13.6, y, f"{nuit['eff']:.0f} %", color=couleur_eff,
+                va="center", ha="right", fontsize=12, clip_on=False)
 
     ax.set_xlim(0, 12)
     ax.set_ylim(n - 0.5, -0.6)
@@ -164,7 +173,7 @@ def tracer(nuits, fichier_png):
     ax.text(1.0, 1.06, f"{sous85:.0f} % Efficacité sous 85 %", transform=ax.transAxes,
             ha="right", va="bottom", color=C_ROUGE, fontsize=12)
 
-    fig.subplots_adjust(left=0.07, right=0.93, top=0.87, bottom=0.09)
+    fig.subplots_adjust(left=0.07, right=0.88, top=0.87, bottom=0.09)
     fig.savefig(fichier_png, facecolor=fig.get_facecolor())
     plt.close(fig)
     print(f"Graphique enregistré : {fichier_png}")
@@ -175,7 +184,7 @@ def main():
     if not nuits:
         raise SystemExit("Aucune nuit exploitable trouvée dans le fichier.")
     for nuit in nuits:
-        print(f"{nuit['label']} {nuit['date']}  eff={nuit['eff']:.1f} %")
+        print(f"{nuit['label']} {nuit['date']}  sommeil={format_duree(nuit['sommeil'])}  eff={nuit['eff']:.1f} %")
     tracer(nuits, FICHIER_PNG)
 
 
