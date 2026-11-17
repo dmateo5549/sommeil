@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+"""
+Graphique des nuits (temps au lit / sommeil / efficacité) depuis un fichier XLSX.
+Dependances : pip install pandas matplotlib openpyxl
+Usage       : python graphique_sommeil.py [chemin_du_fichier.xlsx]
+Sortie      : graphique_sommeil.png
+"""
+
+import datetime as dt
+import sys
+
+import pandas as pd
+
+import matplotlib
+matplotlib.use("Agg")   # backend sans fenêtre, pour machines sans écran
+import matplotlib.pyplot as plt
+
+
+from matplotlib.patches import FancyBboxPatch, Patch
+
+FICHIER_XLSX = sys.argv[1] if len(sys.argv) > 1 else "data.xlsx"
+FICHIER_PNG = "graphique_sommeil.png"
+
+C_FOND = "#151515"
+C_TEXTE = "#c3c2b7"
+C_LIT = "#1a2e45"
+C_SOMMEIL = "#2a78d6"
+C_ROUGE = "#ec7e7e"
+
+JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+
+
+def parse_heure(v):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return None
+    s = str(v).strip().lower().replace(" ", "").replace(",", ".")
+    if not s or s == "nan":
+        return None
+    if "min" in s:
+        return float(s.replace("min", "")) / 60.0
+    if "h" in s:
+        parties = s.split("h")
+        h = float(parties[0]) if parties[0] else 0.0
+        m = float(parties[1]) if len(parties) > 1 and parties[1] else 0.0
+        return h + m / 60.0
+    return float(s)
+
+
+def parse_date(v):
+    if isinstance(v, pd.Timestamp):
+        return v.date()
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, (int, float)) and not pd.isna(v):
+        return (dt.datetime(1899, 12, 30) + dt.timedelta(days=float(v))).date()
+    return pd.to_datetime(v).date()
+
+
+def colonne(df, *mots):
+    for c in df.columns:
+        cl = str(c).lower()
+        if all(m in cl for m in mots):
+            return c
+    raise KeyError(f"colonne introuvable: {mots}")
+
+
+def h21(h):
+    return (h - 21.0) % 24.0
+
+
+def lire_donnees(fichier):
+    df = pd.read_excel(fichier)
+    c_jour = colonne(df, "jour")
+    c_couche = colonne(df, "couch")
+    c_endo = colonne(df, "endorm")
+    c_rev = colonne(df, "heure", "veil")
+    c_duree = colonne(df, "dur", "veil")
+    c_lever = colonne(df, "lever")
+
+    nuits = []
+    for _, row in df.iterrows():
+        couche = parse_heure(row.get(c_couche))
+        lever = parse_heure(row.get(c_lever))
+        if couche is None or lever is None:
+            continue
+        date = parse_date(row[c_jour])
+        endo = parse_heure(row.get(c_endo)) or 0.0
+        rev = parse_heure(row.get(c_rev))
+        duree_rev = parse_heure(row.get(c_duree)) or 0.0
+
+        au_lit = (lever - couche) % 24.0
+        sommeil = au_lit - endo - duree_rev
+        eff = 100.0 * sommeil / au_lit if au_lit > 0 else 0.0
+
+        debut = couche + endo
+        segments = []
+        if rev is not None and duree_rev > 0:
+            segments.append((debut, rev))
+            segments.append((rev + duree_rev, lever))
+        else:
+            segments.append((debut, lever))
+
+        nuits.append({
+            "date": date,
+            "label": f"{JOURS[date.weekday()]} {date.day}",
+            "weekend": date.weekday() >= 5,
+            "lit": (couche, lever),
+            "segments": segments,
+            "eff": eff,
+        })
+    return nuits
+
+
+def barre_arrondie(ax, x0, x1, y, hauteur, couleur):
+    if x1 <= x0:
+        return
+    patch = FancyBboxPatch(
+        (x0, y - hauteur / 2), x1 - x0, hauteur,
+        boxstyle=f"round,pad=0,rounding_size={hauteur / 2}",
+        facecolor=couleur, edgecolor="none",
+    )
+    ax.add_patch(patch)
+
+
+def tracer(nuits, fichier_png):
+    n = len(nuits)
+    fig, ax = plt.subplots(figsize=(14.7, 7.7), dpi=100)
+    fig.patch.set_facecolor(C_FOND)
+    ax.set_facecolor(C_FOND)
+
+    hauteur = 0.5
+    for i, nuit in enumerate(nuits):
+        y = i
+        lit0, lit1 = nuit["lit"]
+        barre_arrondie(ax, h21(lit0), h21(lit1), y, hauteur, C_LIT)
+        for s0, s1 in nuit["segments"]:
+            barre_arrondie(ax, h21(s0), h21(s1), y, hauteur, C_SOMMEIL)
+        if nuit["weekend"]:
+            ax.plot([max(h21(lit0) - 0.18, 0.05)], [y], marker="s", markersize=8,
+                    color=C_TEXTE, linestyle="none", zorder=5)
+        ax.text(12.35, y, f"{nuit['eff']:.0f} %", color=C_ROUGE,
+                va="center", ha="left", fontsize=12, clip_on=False)
+
+    ax.set_xlim(0, 12)
+    ax.set_ylim(n - 0.5, -0.6)
+    ax.set_xticks(range(0, 13, 2))
+    ax.set_xticklabels(["21h", "23h", "1h", "3h", "5h", "7h", "9h"])
+    ax.set_yticks(range(n))
+    ax.set_yticklabels([nuit["label"] for nuit in nuits])
+    ax.tick_params(colors=C_TEXTE, labelsize=11, length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+
+    handles = [
+        Patch(facecolor=C_LIT, label="Temps au lit"),
+        Patch(facecolor=C_SOMMEIL, label="Sommeil"),
+        Patch(facecolor=C_TEXTE, label="Nuit de week-end"),
+    ]
+    ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, 1.02),
+              ncol=3, frameon=False, labelcolor=C_TEXTE,
+              handlelength=1.1, handleheight=1.1, columnspacing=2.0, fontsize=11)
+
+    sous85 = 100.0 * sum(1 for nuit in nuits if nuit["eff"] < 85) / n
+    ax.text(1.0, 1.06, f"{sous85:.0f} % Efficacité sous 85 %", transform=ax.transAxes,
+            ha="right", va="bottom", color=C_ROUGE, fontsize=12)
+
+    fig.subplots_adjust(left=0.07, right=0.93, top=0.87, bottom=0.09)
+    fig.savefig(fichier_png, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    print(f"Graphique enregistré : {fichier_png}")
+
+
+def main():
+    nuits = lire_donnees(FICHIER_XLSX)
+    if not nuits:
+        raise SystemExit("Aucune nuit exploitable trouvée dans le fichier.")
+    for nuit in nuits:
+        print(f"{nuit['label']} {nuit['date']}  eff={nuit['eff']:.1f} %")
+    tracer(nuits, FICHIER_PNG)
+
+
+if __name__ == "__main__":
+    main()
