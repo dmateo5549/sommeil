@@ -28,19 +28,24 @@ JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 
 
 def parse_heure(v):
-    if v is None or (isinstance(v, float) and pd.isna(v)):
+    if v is None or pd.isna(v):
         return None
+    if isinstance(v, (dt.datetime, dt.time)):
+        return v.hour + v.minute / 60.0 + v.second / 3600.0
     s = str(v).strip().lower().replace(" ", "").replace(",", ".")
-    if not s or s == "nan":
+    if not s or s in ("nan", "nat", "none"):
         return None
-    if "min" in s:
-        return float(s.replace("min", "")) / 60.0
-    if "h" in s:
-        parties = s.split("h")
-        h = float(parties[0]) if parties[0] else 0.0
-        m = float(parties[1]) if len(parties) > 1 and parties[1] else 0.0
-        return h + m / 60.0
-    return float(s)
+    try:
+        if "min" in s:
+            return float(s.replace("min", "")) / 60.0
+        if "h" in s:
+            parties = s.split("h")
+            h = float(parties[0]) if parties[0] else 0.0
+            m = float(parties[1]) if len(parties) > 1 and parties[1] else 0.0
+            return h + m / 60.0
+        return float(s)
+    except (ValueError, TypeError):
+        return None
 
 
 def parse_date(v):
@@ -170,7 +175,7 @@ def tracer(nuits, fichier_png):
               handlelength=1.1, handleheight=1.1, columnspacing=2.0, fontsize=11)
 
     sous85 = 100.0 * sum(1 for nuit in nuits if nuit["eff"] < 85) / n
-    ax.text(1.0, 1.06, f"{sous85:.0f} % Efficacité sous 85 %", transform=ax.transAxes,
+    ax.text(1.0, 1.06, f"{sous85:.0f} % des nuits ont une efficacité de sommeil < 85 %", transform=ax.transAxes,
             ha="right", va="bottom", color=C_ROUGE, fontsize=12)
 
     fig.subplots_adjust(left=0.07, right=0.88, top=0.87, bottom=0.09)
@@ -190,3 +195,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
