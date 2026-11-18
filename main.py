@@ -180,9 +180,9 @@ def tracer(nuits, fichier_png):
     ax.grid(axis="x", color="#4d4d4d", linestyle=":", linewidth=1.0)
 
     handles = [
-        Patch(facecolor=C_LIT, label="Temps au lit"),
+        Patch(facecolor=C_LIT, label="Eveil"),
         Patch(facecolor=C_SOMMEIL, label="Sommeil"),
-        Patch(facecolor=C_TEXTE, label="Nuit de week-end"),
+        Patch(facecolor=C_TEXTE, label="Week-End"),
         Patch(facecolor=C_NAGE, label="Natation la veille"),
     ]
     ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, 1.02),
