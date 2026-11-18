@@ -176,6 +176,8 @@ def tracer(nuits, fichier_png):
     ax.tick_params(colors=C_TEXTE, labelsize=11, length=0)
     for spine in ax.spines.values():
         spine.set_visible(False)
+    ax.set_axisbelow(True)
+    ax.grid(axis="x", color="#4d4d4d", linestyle=":", linewidth=1.0)
 
     handles = [
         Patch(facecolor=C_LIT, label="Temps au lit"),
