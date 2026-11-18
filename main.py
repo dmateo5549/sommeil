@@ -23,6 +23,7 @@ C_TEXTE = "#c3c2b7"
 C_LIT = "#1a2e45"
 C_SOMMEIL = "#2a78d6"
 C_ROUGE = "#ec7e7e"
+C_NAGE = "#38bdf8"
 
 JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 
@@ -49,6 +50,8 @@ def parse_heure(v):
 
 
 def parse_date(v):
+    if pd.isna(v):
+        return None
     if isinstance(v, pd.Timestamp):
         return v.date()
     if isinstance(v, dt.datetime):
@@ -86,6 +89,7 @@ def lire_donnees(fichier):
     c_rev = colonne(df, "heure", "veil")
     c_duree = colonne(df, "dur", "veil")
     c_lever = colonne(df, "lever")
+    c_sport = colonne(df, "sport")
 
     nuits = []
     for _, row in df.iterrows():
@@ -94,9 +98,13 @@ def lire_donnees(fichier):
         if couche is None or lever is None:
             continue
         date = parse_date(row[c_jour])
+        if date is None:
+            continue
         endo = parse_heure(row.get(c_endo)) or 0.0
         rev = parse_heure(row.get(c_rev))
         duree_rev = parse_heure(row.get(c_duree)) or 0.0
+        v_sport = row.get(c_sport)
+        nage = isinstance(v_sport, str) and "nage" in v_sport.lower()
 
         au_lit = (lever - couche) % 24.0
         sommeil = au_lit - endo - duree_rev
@@ -114,6 +122,7 @@ def lire_donnees(fichier):
             "date": date,
             "label": f"{JOURS[date.weekday()]} {date.day}",
             "weekend": date.weekday() >= 5,
+            "nage": nage,
             "lit": (couche, lever),
             "segments": segments,
             "sommeil": sommeil,
@@ -149,6 +158,9 @@ def tracer(nuits, fichier_png):
         if nuit["weekend"]:
             ax.plot([max(h21(lit0) - 0.18, 0.05)], [y], marker="s", markersize=8,
                     color=C_TEXTE, linestyle="none", zorder=5)
+        if nuit["nage"]:
+            ax.plot([max(h21(lit0) - 0.38, 0.05)], [y], marker="s", markersize=8,
+                    color=C_NAGE, linestyle="none", zorder=5)
         couleur_eff = C_TEXTE if nuit["eff"] >= 85 else C_ROUGE
         ax.text(12.3, y, format_duree(nuit["sommeil"]), color=C_TEXTE,
                 va="center", ha="left", fontsize=11, clip_on=False)
@@ -169,16 +181,23 @@ def tracer(nuits, fichier_png):
         Patch(facecolor=C_LIT, label="Temps au lit"),
         Patch(facecolor=C_SOMMEIL, label="Sommeil"),
         Patch(facecolor=C_TEXTE, label="Nuit de week-end"),
+        Patch(facecolor=C_NAGE, label="Natation la veille"),
     ]
     ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, 1.02),
-              ncol=3, frameon=False, labelcolor=C_TEXTE,
+              ncol=4, frameon=False, labelcolor=C_TEXTE,
               handlelength=1.1, handleheight=1.1, columnspacing=2.0, fontsize=11)
 
-    sous85 = 100.0 * sum(1 for nuit in nuits if nuit["eff"] < 85) / n
-    ax.text(1.0, 1.06, f"{sous85:.0f} % des nuits ont une efficacité de sommeil < 85 %", transform=ax.transAxes,
-            ha="right", va="bottom", color=C_ROUGE, fontsize=12)
-
     fig.subplots_adjust(left=0.07, right=0.88, top=0.87, bottom=0.09)
+
+    sous85 = 100.0 * sum(1 for nuit in nuits if nuit["eff"] < 85) / n
+    phrase = f"{sous85:.0f} % des nuits ont une efficacité de sommeil inférieure à 85 %"
+
+    fig.canvas.draw()
+    bb = ax.get_legend().get_window_extent()
+    y_leg = ax.transAxes.inverted().transform((0, (bb.y0 + bb.y1) / 2))[1]
+    ax.text(1.0, y_leg, phrase, transform=ax.transAxes,
+            ha="right", va="center", color=C_ROUGE, fontsize=12)
+
     fig.savefig(fichier_png, facecolor=fig.get_facecolor())
     plt.close(fig)
     print(f"Graphique enregistré : {fichier_png}")
@@ -195,4 +214,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
