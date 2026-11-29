@@ -1,25 +1,21 @@
 # -*- coding: utf-8 -*-
 """
 Graphique des nuits (temps au lit / sommeil / efficacité) depuis un fichier XLSX.
-Dependances : pip install pandas matplotlib openpyxl ephem
+Sortie : une page HTML5 autonome (mise en page en HTML/CSS, sans image).
+Dependances : pip install pandas openpyxl ephem
 Usage       : python main.py [chemin_du_fichier.xlsx]
-Sortie      : graphique_sommeil.png
+Sortie      : graphique_sommeil.html
 """
 
 import datetime as dt
 import sys
+from html import escape
 
 import ephem
 import pandas as pd
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
-from matplotlib.patches import FancyBboxPatch, Patch
-from matplotlib.transforms import blended_transform_factory
 
 FICHIER_XLSX = sys.argv[1] if len(sys.argv) > 1 else "data2.xlsx"
-FICHIER_PNG = "graphique_sommeil.png"
+FICHIER_HTML = "graphique_sommeil.html"
 
 C_FOND = "#151515"
 C_TEXTE = "#c3c2b7"
@@ -32,6 +28,7 @@ C_CUMUL = "#f472b6"
 
 JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+GRADUATIONS = ["21h", "23h", "1h", "3h", "5h", "7h", "9h"]
 
 
 def parse_heure(v):
@@ -154,17 +151,6 @@ def lire_donnees(fichier):
     return nuits
 
 
-def barre_arrondie(ax, x0, x1, y, hauteur, couleur):
-    if x1 <= x0:
-        return
-    patch = FancyBboxPatch(
-        (x0, y - hauteur / 2), x1 - x0, hauteur,
-        boxstyle=f"round,pad=0,rounding_size={hauteur / 2}",
-        facecolor=couleur, edgecolor="none",
-    )
-    ax.add_patch(patch)
-
-
 def cumul_hebdo(nuits):
     """Pour chaque dimanche, somme des heures de sommeil du lundi au dimanche (semaines completes seulement)."""
     cumuls = {}
@@ -177,80 +163,151 @@ def cumul_hebdo(nuits):
     return cumuls
 
 
-def tracer(nuits, fichier_png):
-    n = len(nuits)
-    cumuls = cumul_hebdo(nuits)
-    fig, ax = plt.subplots(figsize=(14.7, 7.7), dpi=100)
-    fig.patch.set_facecolor(C_FOND)
-    ax.set_facecolor(C_FOND)
+def pct(h):
+    """Position sur l'axe 0 a 12 (21h a 9h) en pourcentage de la largeur de la frise."""
+    return f"{h / 12.0 * 100:.3f}%"
 
-    # x en fraction de la figure, y en donnees : colonnes de droite independantes de l'axe.
-    colonnes = blended_transform_factory(fig.transFigure, ax.transData)
-    hauteur = 0.5
-    for i, nuit in enumerate(nuits):
-        y = i
-        lit0, lit1 = nuit["lit"]
-        barre_arrondie(ax, h21(lit0), h21(lit1), y, hauteur, C_LIT)
-        for s0, s1 in nuit["segments"]:
-            barre_arrondie(ax, h21(s0), h21(s1), y, hauteur, C_SOMMEIL)
-        if nuit["weekend"]:
-            ax.plot([max(h21(lit0) - 0.18, 0.05)], [y], marker="s", markersize=8,
-                    color=C_TEXTE, linestyle="none", zorder=5)
-        if nuit["nage"]:
-            ax.plot([max(h21(lit0) - 0.38, 0.05)], [y], marker="s", markersize=8,
-                    color=C_NAGE, linestyle="none", zorder=5)
-        if nuit["pleine_lune"]:
-            ax.plot([max(h21(lit0) - 0.58, 0.05)], [y], marker="o", markersize=8,
-                    color=C_LUNE, linestyle="none", zorder=5)
-        couleur_eff = C_TEXTE if nuit["eff"] >= 85 else C_ROUGE
-        ax.text(0.885, y, format_duree(nuit["sommeil"]), color=C_TEXTE, transform=colonnes,
-                va="center", ha="left", fontsize=11, clip_on=False)
-        ax.text(0.99, y, f"{nuit['eff']:.0f} %", color=couleur_eff, transform=colonnes,
-                va="center", ha="right", fontsize=12, clip_on=False)
-        if nuit["date"] in cumuls:
-            ax.text(0.94, y, format_duree(cumuls[nuit["date"]]), color=C_CUMUL, transform=colonnes,
-                    va="center", ha="center", fontsize=11, clip_on=False)
 
-    ax.set_xlim(0, 12)
-    ax.set_ylim(n - 0.5, -0.6)
-    ax.set_xticks(range(0, 13, 2))
-    ax.set_xticklabels(["21h", "23h", "1h", "3h", "5h", "7h", "9h"])
-    ax.set_yticks(range(n))
-    ax.set_yticklabels([nuit["label"] for nuit in nuits])
-    ax.tick_params(colors=C_TEXTE, labelsize=11, length=0)
-    for spine in ax.spines.values():
-        spine.set_visible(False)
-    ax.set_axisbelow(True)
-    ax.grid(axis="x", color="#4d4d4d", linestyle=":", linewidth=1.0)
+def html_frise(nuit):
+    """Contenu de la frise horaire d'une nuit : grille, barres de temps au lit et de sommeil, repères."""
+    lit0, lit1 = nuit["lit"]
+    grilles = "".join(
+        f'<span class="grille" style="left:{pct(h) if h < 12 else "calc(100% - 1px)"}"></span>'
+        for h in range(13)
+    )
 
-    handles = [
-        Patch(facecolor=C_LIT, label="Eveil"),
-        Patch(facecolor=C_SOMMEIL, label="Sommeil"),
-        Patch(facecolor=C_TEXTE, label="Week-End"),
-        Patch(facecolor=C_NAGE, label="Natation la veille"),
-        Line2D([], [], marker="o", markersize=8, color=C_LUNE, linestyle="none",
-               label="Pleine lune"),
-        Patch(facecolor=C_CUMUL, label="Cumul semaine"),
+    barres = []
+
+    def barre(x0, x1, couleur):
+        if x1 > x0:
+            barres.append(
+                f'<span class="barre" style="left:{pct(x0)};width:{pct(x1 - x0)};background:{couleur}"></span>'
+            )
+
+    barre(h21(lit0), h21(lit1), C_LIT)
+    for s0, s1 in nuit["segments"]:
+        barre(h21(s0), h21(s1), C_SOMMEIL)
+
+    reperes = []
+
+    def repere(decalage, couleur, forme):
+        x = max(h21(lit0) - decalage, 0.05)
+        reperes.append(
+            f'<span class="marque {forme}" style="left:{pct(x)};background:{couleur}"></span>'
+        )
+
+    if nuit["weekend"]:
+        repere(0.18, C_TEXTE, "carre")
+    if nuit["nage"]:
+        repere(0.38, C_NAGE, "carre")
+    if nuit["pleine_lune"]:
+        repere(0.58, C_LUNE, "rond")
+
+    return grilles + "".join(barres) + "".join(reperes)
+
+
+def html_ligne(nuit, cumul):
+    classe_eff = "eff bas" if nuit["eff"] < 85 else "eff"
+    cellule_cumul = f'<span class="cumul">{format_duree(cumul)}</span>' if cumul is not None else '<span></span>'
+    return (
+        f'<div class="ligne">'
+        f'<span class="nom">{escape(nuit["label"])}</span>'
+        f'<div class="frise">{html_frise(nuit)}</div>'
+        f'<span class="duree">{format_duree(nuit["sommeil"])}</span>'
+        f'{cellule_cumul}'
+        f'<span class="{classe_eff}">{nuit["eff"]:.0f} %</span>'
+        f'</div>'
+    )
+
+
+def html_axe():
+    graduations = "".join(
+        f'<span class="tick" style="left:{pct(h)}">{texte}</span>'
+        for h, texte in zip(range(0, 13, 2), GRADUATIONS)
+    )
+    return (
+        '<div class="ligne">'
+        '<span class="nom"></span>'
+        f'<div class="frise axe">{graduations}</div>'
+        '<span></span><span></span><span></span>'
+        '</div>'
+    )
+
+
+def html_legende(phrase):
+    entrees = [
+        (C_LIT, "carre", "Eveil"),
+        (C_SOMMEIL, "carre", "Sommeil"),
+        (C_TEXTE, "carre", "Week-End"),
+        (C_NAGE, "carre", "Natation la veille"),
+        (C_LUNE, "rond", "Pleine lune"),
+        (C_CUMUL, "carre", "Cumul semaine"),
     ]
-    ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, 1.02),
-              ncol=6, frameon=False, labelcolor=C_TEXTE,
-              handlelength=1.1, handleheight=1.1, columnspacing=1.2, fontsize=11)
+    items = "".join(
+        f'<span class="item"><i class="pastille {forme}" style="background:{couleur}"></i>{escape(texte)}</span>'
+        for couleur, forme, texte in entrees
+    )
+    return f'<div class="legende">{items}<span class="phrase">{escape(phrase)}</span></div>'
 
-    fig.subplots_adjust(left=0.07, right=0.88, top=0.87, bottom=0.09)
 
-    sous85 = 100.0 * sum(1 for nuit in nuits if nuit["eff"] < 85) / n
+CSS = f"""
+  :root {{ color-scheme: dark; }}
+  body {{ margin: 0; padding: 16px; background: {C_FOND}; color: {C_TEXTE};
+         font-family: system-ui, sans-serif; font-size: 12px; }}
+  .graphique {{ max-width: 1400px; margin: 0 auto; overflow-x: auto; }}
+  .contenu {{ min-width: 760px; }}
+  .legende {{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
+             padding: 0 0 14px 120px; font-size: 11px; }}
+  .item {{ display: inline-flex; align-items: center; gap: 6px; }}
+  .pastille {{ display: inline-block; width: 11px; height: 11px; border-radius: 2px; }}
+  .pastille.rond {{ border-radius: 50%; }}
+  .phrase {{ margin-left: auto; color: {C_ROUGE}; font-size: 12px; }}
+  .ligne {{ display: grid; grid-template-columns: 120px minmax(0, 1fr) 64px 64px 64px;
+           align-items: center; height: 26px; }}
+  .nom {{ text-align: right; padding-right: 12px; white-space: nowrap; }}
+  .frise {{ position: relative; height: 26px; overflow: hidden; }}
+  .frise.axe {{ overflow: visible; height: 22px; }}
+  .grille {{ position: absolute; top: 0; bottom: 0; border-left: 1px dotted #4d4d4d; }}
+  .barre {{ position: absolute; top: 6.5px; height: 13px; border-radius: 7px; z-index: 1; }}
+  .marque {{ position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 2px;
+            transform: translate(-50%, -50%); z-index: 2; }}
+  .marque.rond {{ border-radius: 50%; }}
+  .tick {{ position: absolute; top: 4px; transform: translateX(-50%); font-size: 12px; }}
+  .duree {{ padding-left: 8px; font-size: 11px; }}
+  .cumul {{ text-align: center; color: {C_CUMUL}; font-size: 11px; }}
+  .eff {{ text-align: right; font-size: 12px; }}
+  .eff.bas {{ color: {C_ROUGE}; }}
+"""
+
+
+def ecrire_html(nuits, fichier_html):
+    cumuls = cumul_hebdo(nuits)
+    sous85 = 100.0 * sum(1 for nuit in nuits if nuit["eff"] < 85) / len(nuits)
     phrase = f"{sous85:.0f} % des nuits ont une efficacité de sommeil inférieure à 85 %"
+    lignes = "".join(html_ligne(nuit, cumuls.get(nuit["date"])) for nuit in nuits)
 
-    fig.canvas.draw()
-    bb = ax.get_legend().get_window_extent()
-    y_leg = ax.transAxes.inverted().transform((0, (bb.y0 + bb.y1) / 2))[1]
-    # Phrase calee sur le bord droit de la figure, a la hauteur de la legende.
-    ax.text(0.99, y_leg, phrase, transform=blended_transform_factory(fig.transFigure, ax.transAxes),
-            ha="right", va="center", color=C_ROUGE, fontsize=12)
-
-    fig.savefig(fichier_png, facecolor=fig.get_facecolor())
-    plt.close(fig)
-    print(f"Graphique enregistré : {fichier_png}")
+    page = f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphique du sommeil</title>
+<style>{CSS}</style>
+</head>
+<body>
+<div class="graphique">
+<div class="contenu">
+{html_legende(phrase)}
+{lignes}
+{html_axe()}
+</div>
+</div>
+</body>
+</html>
+"""
+    with open(fichier_html, "w", encoding="utf-8") as f:
+        f.write(page)
+    print(f"Page HTML enregistrée : {fichier_html}")
 
 
 def main():
@@ -259,7 +316,7 @@ def main():
         raise SystemExit("Aucune nuit exploitable trouvée dans le fichier.")
     for nuit in nuits:
         print(f"{nuit['label']} {nuit['date']}  sommeil={format_duree(nuit['sommeil'])}  eff={nuit['eff']:.1f} %")
-    tracer(nuits, FICHIER_PNG)
+    ecrire_html(nuits, FICHIER_HTML)
 
 
 if __name__ == "__main__":

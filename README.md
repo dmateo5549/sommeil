@@ -2,7 +2,7 @@
 
 Ce projet trace un graphique des nuits (temps au lit, temps de sommeil et efficacité du sommeil) à partir d'un fichier Excel (`.xlsx`) exporté de l'application de suivi du sommeil.
 
-Le graphique est généré sous forme d'image PNG : `graphique_sommeil.png`.
+Le résultat est une page HTML5 autonome, `graphique_sommeil.html`. Le graphique est construit en HTML et CSS (pas d'image), et la page s'ouvre directement dans un navigateur, sans connexion à Internet.
 
 ## Sommaire
 
@@ -21,7 +21,7 @@ Le graphique est généré sous forme d'image PNG : `graphique_sommeil.png`.
 |---|---|
 | `main.py` | Script principal : lit le fichier Excel, calcule les indicateurs et trace le graphique |
 | `data2.xlsx` | Fichier de données utilisé par défaut |
-| `graphique_sommeil.png` | Graphique généré par le script |
+| `graphique_sommeil.html` | Page HTML5 générée par le script |
 | `datas/` | Exports CSV bruts de l'appareil de mesure (non utilisés par `main.py`) |
 | `AGENTS.md` | Consignes de travail pour les assistants de code |
 
@@ -32,7 +32,6 @@ Le graphique est généré sous forme d'image PNG : `graphique_sommeil.png`.
 - Un terminal (Bash, Zsh, Fish, PowerShell ou invite de commandes).
 - Les bibliothèques Python suivantes, installées dans l'environnement :
   - `pandas` : lecture et manipulation du fichier Excel ;
-  - `matplotlib` : tracé du graphique ;
   - `openpyxl` : lecture des fichiers `.xlsx` par pandas ;
   - `ephem` : calcul astronomique des dates de pleine lune.
 
@@ -67,19 +66,19 @@ Cette commande crée le dossier `$HOME/work/envs/sommeil/`, avec son propre inte
 ### 4. Installer les bibliothèques du projet
 
 ```bash
-uv pip install --python "$HOME/work/envs/sommeil/bin/python" pandas matplotlib openpyxl ephem
+uv pip install --python "$HOME/work/envs/sommeil/bin/python" pandas openpyxl ephem
 ```
 
 Sous Windows (PowerShell), le chemin de l'interpréteur est `$HOME\work\envs\sommeil\Scripts\python.exe` :
 
 ```powershell
-uv pip install --python "$HOME\work\envs\sommeil\Scripts\python.exe" pandas matplotlib openpyxl ephem
+uv pip install --python "$HOME\work\envs\sommeil\Scripts\python.exe" pandas openpyxl ephem
 ```
 
 ### 5. Vérifier l'installation
 
 ```bash
-"$HOME/work/envs/sommeil/bin/python" -c "import pandas, matplotlib, openpyxl, ephem; print('pandas', pandas.__version__); print('matplotlib', matplotlib.__version__); print('openpyxl', openpyxl.__version__); print('ephem', ephem.__version__)"
+"$HOME/work/envs/sommeil/bin/python" -c "import pandas, openpyxl, ephem; print('pandas', pandas.__version__); print('openpyxl', openpyxl.__version__); print('ephem', ephem.__version__)"
 ```
 
 Si les trois versions s'affichent sans erreur, l'environnement est prêt.
@@ -171,7 +170,7 @@ Le script :
 
 1. lit le fichier Excel et calcule les indicateurs de chaque nuit ;
 2. affiche dans le terminal une ligne par nuit (jour, durée de sommeil, efficacité) ;
-3. enregistre le graphique dans `graphique_sommeil.png`, dans le dossier courant.
+3. enregistre la page dans `graphique_sommeil.html`, dans le dossier courant.
 
 Exemple de sortie :
 
@@ -179,7 +178,7 @@ Exemple de sortie :
 Lun 16 2026-11-16  sommeil=5h25  eff=74.7 %
 Mar 17 2026-11-17  sommeil=6h55  eff=98.8 %
 ...
-Graphique enregistré : graphique_sommeil.png
+Page HTML enregistrée : graphique_sommeil.html
 ```
 
 ## Lecture du graphique
@@ -215,7 +214,7 @@ Une nuit est marquée d'un rond jaune lorsque la pleine lune survient entre **mi
 
 | Symptôme | Cause probable et solution |
 |---|---|
-| `ModuleNotFoundError: No module named 'pandas'` (ou `matplotlib`, `openpyxl`) | Le script est lancé avec un autre Python que celui de l'environnement. Activez `sommeil` (étape 6) ou lancez le script avec `"$HOME/work/envs/sommeil/bin/python"`. Si les paquets manquent, refaites l'étape 4. |
+| `ModuleNotFoundError: No module named 'pandas'` (ou `openpyxl`, `ephem`) | Le script est lancé avec un autre Python que celui de l'environnement. Activez `sommeil` (étape 6) ou lancez le script avec `"$HOME/work/envs/sommeil/bin/python"`. Si les paquets manquent, refaites l'étape 4. |
 | `uv: command not found` | uv n'est pas installé ou n'est pas dans le `PATH`. Voir l'étape 2. |
 | `Using Python ... environment` avec un mauvais interpréteur | Relancez l'étape 3 avec `--python` pointant vers la version voulue. |
 | `colonne introuvable: (...)` | Le fichier Excel ne contient pas une colonne attendue. Vérifiez les en-têtes (voir [Format du fichier de données](#format-du-fichier-de-données)). |
