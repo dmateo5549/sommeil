@@ -1,21 +1,24 @@
 # -*- coding: utf-8 -*-
 """
 Graphique des nuits (temps au lit / sommeil / efficacité) depuis un fichier XLSX.
-Dependances : pip install pandas matplotlib openpyxl
-Usage       : python graphique_sommeil.py [chemin_du_fichier.xlsx]
+Dependances : pip install pandas matplotlib openpyxl ephem
+Usage       : python main.py [chemin_du_fichier.xlsx]
 Sortie      : graphique_sommeil.png
 """
 
 import datetime as dt
 import sys
 
+import ephem
 import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 from matplotlib.patches import FancyBboxPatch, Patch
+from matplotlib.transforms import blended_transform_factory
 
-FICHIER_XLSX = sys.argv[1] if len(sys.argv) > 1 else "data.xlsx"
+FICHIER_XLSX = sys.argv[1] if len(sys.argv) > 1 else "data2.xlsx"
 FICHIER_PNG = "graphique_sommeil.png"
 
 C_FOND = "#151515"
@@ -24,8 +27,11 @@ C_LIT = "#1a2e45"
 C_SOMMEIL = "#2a78d6"
 C_ROUGE = "#ec7e7e"
 C_NAGE = "#38bdf8"
+C_LUNE = "#f5c542"
+C_CUMUL = "#f472b6"
 
 JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 
 
 def parse_heure(v):
@@ -59,6 +65,22 @@ def parse_date(v):
     if isinstance(v, (int, float)) and not pd.isna(v):
         return (dt.datetime(1899, 12, 30) + dt.timedelta(days=float(v))).date()
     return pd.to_datetime(v).date()
+
+
+def en_utc(d):
+    """Convertit une date/heure locale naive en date ephem (UTC)."""
+    return ephem.Date(d.astimezone(dt.timezone.utc).replace(tzinfo=None))
+
+
+def pleine_lune_dans(debut, fin):
+    """Vrai si une pleine lune survient entre debut et fin (heures locales)."""
+    return ephem.next_full_moon(en_utc(debut)) <= en_utc(fin)
+
+
+def nuit_pleine_lune(date):
+    """Une nuit est une nuit de pleine lune si la pleine lune tombe entre midi ce jour-la et midi le lendemain."""
+    midi = dt.datetime.combine(date, dt.time(12))
+    return pleine_lune_dans(midi, midi + dt.timedelta(hours=24))
 
 
 def colonne(df, *mots):
@@ -120,9 +142,10 @@ def lire_donnees(fichier):
 
         nuits.append({
             "date": date,
-            "label": f"{JOURS[date.weekday()]} {date.day}",
+            "label": f"{JOURS[date.weekday()]} {date.day} {MOIS[date.month - 1]}",
             "weekend": date.weekday() >= 5,
             "nage": nage,
+            "pleine_lune": nuit_pleine_lune(date),
             "lit": (couche, lever),
             "segments": segments,
             "sommeil": sommeil,
@@ -142,12 +165,27 @@ def barre_arrondie(ax, x0, x1, y, hauteur, couleur):
     ax.add_patch(patch)
 
 
+def cumul_hebdo(nuits):
+    """Pour chaque dimanche, somme des heures de sommeil du lundi au dimanche (semaines completes seulement)."""
+    cumuls = {}
+    for nuit in nuits:
+        if nuit["date"].weekday() == 6:
+            lundi = nuit["date"] - dt.timedelta(days=6)
+            semaine = [autre["sommeil"] for autre in nuits if lundi <= autre["date"] <= nuit["date"]]
+            if len(semaine) == 7:
+                cumuls[nuit["date"]] = sum(semaine)
+    return cumuls
+
+
 def tracer(nuits, fichier_png):
     n = len(nuits)
+    cumuls = cumul_hebdo(nuits)
     fig, ax = plt.subplots(figsize=(14.7, 7.7), dpi=100)
     fig.patch.set_facecolor(C_FOND)
     ax.set_facecolor(C_FOND)
 
+    # x en fraction de la figure, y en donnees : colonnes de droite independantes de l'axe.
+    colonnes = blended_transform_factory(fig.transFigure, ax.transData)
     hauteur = 0.5
     for i, nuit in enumerate(nuits):
         y = i
@@ -161,11 +199,17 @@ def tracer(nuits, fichier_png):
         if nuit["nage"]:
             ax.plot([max(h21(lit0) - 0.38, 0.05)], [y], marker="s", markersize=8,
                     color=C_NAGE, linestyle="none", zorder=5)
+        if nuit["pleine_lune"]:
+            ax.plot([max(h21(lit0) - 0.58, 0.05)], [y], marker="o", markersize=8,
+                    color=C_LUNE, linestyle="none", zorder=5)
         couleur_eff = C_TEXTE if nuit["eff"] >= 85 else C_ROUGE
-        ax.text(12.3, y, format_duree(nuit["sommeil"]), color=C_TEXTE,
+        ax.text(0.885, y, format_duree(nuit["sommeil"]), color=C_TEXTE, transform=colonnes,
                 va="center", ha="left", fontsize=11, clip_on=False)
-        ax.text(13.6, y, f"{nuit['eff']:.0f} %", color=couleur_eff,
+        ax.text(0.99, y, f"{nuit['eff']:.0f} %", color=couleur_eff, transform=colonnes,
                 va="center", ha="right", fontsize=12, clip_on=False)
+        if nuit["date"] in cumuls:
+            ax.text(0.94, y, format_duree(cumuls[nuit["date"]]), color=C_CUMUL, transform=colonnes,
+                    va="center", ha="center", fontsize=11, clip_on=False)
 
     ax.set_xlim(0, 12)
     ax.set_ylim(n - 0.5, -0.6)
@@ -184,10 +228,13 @@ def tracer(nuits, fichier_png):
         Patch(facecolor=C_SOMMEIL, label="Sommeil"),
         Patch(facecolor=C_TEXTE, label="Week-End"),
         Patch(facecolor=C_NAGE, label="Natation la veille"),
+        Line2D([], [], marker="o", markersize=8, color=C_LUNE, linestyle="none",
+               label="Pleine lune"),
+        Patch(facecolor=C_CUMUL, label="Cumul semaine"),
     ]
     ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, 1.02),
-              ncol=4, frameon=False, labelcolor=C_TEXTE,
-              handlelength=1.1, handleheight=1.1, columnspacing=2.0, fontsize=11)
+              ncol=6, frameon=False, labelcolor=C_TEXTE,
+              handlelength=1.1, handleheight=1.1, columnspacing=1.2, fontsize=11)
 
     fig.subplots_adjust(left=0.07, right=0.88, top=0.87, bottom=0.09)
 
@@ -197,7 +244,8 @@ def tracer(nuits, fichier_png):
     fig.canvas.draw()
     bb = ax.get_legend().get_window_extent()
     y_leg = ax.transAxes.inverted().transform((0, (bb.y0 + bb.y1) / 2))[1]
-    ax.text(1.0, y_leg, phrase, transform=ax.transAxes,
+    # Phrase calee sur le bord droit de la figure, a la hauteur de la legende.
+    ax.text(0.99, y_leg, phrase, transform=blended_transform_factory(fig.transFigure, ax.transAxes),
             ha="right", va="center", color=C_ROUGE, fontsize=12)
 
     fig.savefig(fichier_png, facecolor=fig.get_facecolor())
