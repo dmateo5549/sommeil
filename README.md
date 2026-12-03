@@ -126,6 +126,7 @@ Le script lit par défaut le fichier `data2.xlsx`, feuille par défaut de pandas
 | `dur` + `veil` | `Durée Réveils nocturnes` | Durée des réveils nocturnes (ex. `2h`) |
 | `lever` | `Lever à` | Heure du lever (ex. `7h30`) |
 | `sport` | `Sport la veille` | Activité de la veille ; la mention « nage » active le repère de natation |
+| `caf` | `Café la veille` | Heure du café de la veille ; une valeur présente active le repère café |
 
 Les colonnes `Durée Sommeil`, `Qualité de la nuit`, `Score`, `IAH` et les autres indicateurs sont présentes dans l'export mais ne sont pas utilisées par le script.
 
@@ -185,10 +186,13 @@ Page HTML enregistrée : graphique_sommeil.html
 
 Chaque ligne horizontale correspond à une nuit. L'axe horizontal représente l'heure, de 21 h à 9 h du matin.
 
+Les repères sont rangés dans une colonne entre la date et le graphique, avec 7 emplacements fixes. Les 4 premiers sont utilisés (pleine lune, week-end, natation, café), les 3 suivants sont réservés pour de futurs repères. Pour en ajouter un, il suffit de compléter la liste `REPERES` dans `main.py`.
+
 - **Barre bleu foncé (Eveil)** : temps passé au lit, du coucher au lever.
 - **Barre bleue (Sommeil)** : temps de sommeil effectif. Une interruption apparaît lorsque la nuit comporte des réveils nocturnes.
 - **Carré gris clair (Week-End)** : nuit du samedi ou du dimanche.
 - **Carré cyan (Natation la veille)** : une séance de natation a été faite la veille.
+- **Carré rouge (1 Café la veille)** : un café a été bu la veille.
 - **Rond jaune (Pleine lune)** : la nuit est une nuit de pleine lune (voir [Calculs effectués](#calculs-effectués)).
 - **Colonne de droite** : durée de sommeil (ex. `7h05`) et efficacité du sommeil en pourcentage. L'efficacité s'affiche en rouge lorsqu'elle est inférieure à 85 %.
 - **Cumul hebdomadaire (rose)** : affiché sur la ligne du dimanche, entre la durée et l'efficacité. C'est la somme des durées de sommeil du lundi au dimanche. Il n'apparaît que pour les semaines complètes (7 nuits).

@@ -25,10 +25,21 @@ C_ROUGE = "#ec7e7e"
 C_NAGE = "#38bdf8"
 C_LUNE = "#f5c542"
 C_CUMUL = "#f472b6"
+C_CAFE = "#ef4444"
 
 JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 GRADUATIONS = ["21h", "23h", "1h", "3h", "5h", "7h", "9h"]
+
+# Repères affichés dans la colonne de marques, un emplacement fixe par repère :
+# (clé de la nuit, couleur, forme, libellé de légende). Les emplacements restants sont réservés.
+REPERES = [
+    ("pleine_lune", C_LUNE, "rond", "Pleine lune"),
+    ("weekend", C_TEXTE, "carre", "Week-End"),
+    ("nage", C_NAGE, "carre", "Natation la veille"),
+    ("cafe", C_CAFE, "carre", "1 Café la veille"),
+]
+NB_EMPLACEMENTS = 7
 
 
 def parse_heure(v):
@@ -109,6 +120,7 @@ def lire_donnees(fichier):
     c_duree = colonne(df, "dur", "veil")
     c_lever = colonne(df, "lever")
     c_sport = colonne(df, "sport")
+    c_cafe = colonne(df, "caf")
 
     nuits = []
     for _, row in df.iterrows():
@@ -124,6 +136,7 @@ def lire_donnees(fichier):
         duree_rev = parse_heure(row.get(c_duree)) or 0.0
         v_sport = row.get(c_sport)
         nage = isinstance(v_sport, str) and "nage" in v_sport.lower()
+        cafe = parse_heure(row.get(c_cafe)) is not None
 
         au_lit = (lever - couche) % 24.0
         sommeil = au_lit - endo - duree_rev
@@ -142,6 +155,7 @@ def lire_donnees(fichier):
             "label": f"{JOURS[date.weekday()]} {date.day} {MOIS[date.month - 1]}",
             "weekend": date.weekday() >= 5,
             "nage": nage,
+            "cafe": cafe,
             "pleine_lune": nuit_pleine_lune(date),
             "lit": (couche, lever),
             "segments": segments,
@@ -188,22 +202,19 @@ def html_frise(nuit):
     for s0, s1 in nuit["segments"]:
         barre(h21(s0), h21(s1), C_SOMMEIL)
 
-    reperes = []
+    return grilles + "".join(barres)
 
-    def repere(decalage, couleur, forme):
-        x = max(h21(lit0) - decalage, 0.05)
-        reperes.append(
-            f'<span class="marque {forme}" style="left:{pct(x)};background:{couleur}"></span>'
-        )
 
-    if nuit["weekend"]:
-        repere(0.18, C_TEXTE, "carre")
-    if nuit["nage"]:
-        repere(0.38, C_NAGE, "carre")
-    if nuit["pleine_lune"]:
-        repere(0.58, C_LUNE, "rond")
-
-    return grilles + "".join(barres) + "".join(reperes)
+def html_marques(nuit):
+    """Colonne des repères : un emplacement fixe par repère, les emplacements libres restent vides."""
+    cases = []
+    for index in range(NB_EMPLACEMENTS):
+        if index < len(REPERES) and nuit[REPERES[index][0]]:
+            _, couleur, forme, _ = REPERES[index]
+            cases.append(f'<span class="case"><span class="marque {forme}" style="background:{couleur}"></span></span>')
+        else:
+            cases.append('<span class="case"></span>')
+    return f'<div class="marques">{"".join(cases)}</div>'
 
 
 def html_ligne(nuit, cumul):
@@ -212,6 +223,7 @@ def html_ligne(nuit, cumul):
     return (
         f'<div class="ligne">'
         f'<span class="nom">{escape(nuit["label"])}</span>'
+        f'{html_marques(nuit)}'
         f'<div class="frise">{html_frise(nuit)}</div>'
         f'<span class="duree">{format_duree(nuit["sommeil"])}</span>'
         f'{cellule_cumul}'
@@ -227,7 +239,7 @@ def html_axe():
     )
     return (
         '<div class="ligne">'
-        '<span class="nom"></span>'
+        '<span class="nom"></span><span></span>'
         f'<div class="frise axe">{graduations}</div>'
         '<span></span><span></span><span></span>'
         '</div>'
@@ -235,14 +247,9 @@ def html_axe():
 
 
 def html_legende(phrase):
-    entrees = [
-        (C_LIT, "carre", "Eveil"),
-        (C_SOMMEIL, "carre", "Sommeil"),
-        (C_TEXTE, "carre", "Week-End"),
-        (C_NAGE, "carre", "Natation la veille"),
-        (C_LUNE, "rond", "Pleine lune"),
-        (C_CUMUL, "carre", "Cumul semaine"),
-    ]
+    entrees = [(C_LIT, "carre", "Eveil"), (C_SOMMEIL, "carre", "Sommeil")]
+    entrees += [(couleur, forme, libelle) for _, couleur, forme, libelle in REPERES]
+    entrees.append((C_CUMUL, "carre", "Cumul semaine"))
     items = "".join(
         f'<span class="item"><i class="pastille {forme}" style="background:{couleur}"></i>{escape(texte)}</span>'
         for couleur, forme, texte in entrees
@@ -262,16 +269,18 @@ CSS = f"""
   .pastille {{ display: inline-block; width: 11px; height: 11px; border-radius: 2px; }}
   .pastille.rond {{ border-radius: 50%; }}
   .phrase {{ margin-left: auto; color: {C_ROUGE}; font-size: 12px; }}
-  .ligne {{ display: grid; grid-template-columns: 120px minmax(0, 1fr) 64px 64px 64px;
+  .ligne {{ display: grid; grid-template-columns: 120px 98px minmax(0, 1fr) 64px 64px 64px;
            align-items: center; height: 26px; }}
   .nom {{ text-align: right; padding-right: 12px; white-space: nowrap; }}
+  .marques {{ display: flex; width: 98px; height: 26px; }}
+  .case {{ position: relative; width: 14px; height: 26px; flex: none; }}
+  .case .marque {{ position: absolute; left: 50%; top: 50%; width: 11px; height: 11px;
+                  border-radius: 2px; transform: translate(-50%, -50%); }}
+  .case .marque.rond {{ border-radius: 50%; }}
   .frise {{ position: relative; height: 26px; overflow: hidden; }}
   .frise.axe {{ overflow: visible; height: 22px; }}
   .grille {{ position: absolute; top: 0; bottom: 0; border-left: 1px dotted #4d4d4d; }}
   .barre {{ position: absolute; top: 6.5px; height: 13px; border-radius: 7px; z-index: 1; }}
-  .marque {{ position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 2px;
-            transform: translate(-50%, -50%); z-index: 2; }}
-  .marque.rond {{ border-radius: 50%; }}
   .tick {{ position: absolute; top: 4px; transform: translateX(-50%); font-size: 12px; }}
   .duree {{ padding-left: 8px; font-size: 11px; }}
   .cumul {{ text-align: center; color: {C_CUMUL}; font-size: 11px; }}
