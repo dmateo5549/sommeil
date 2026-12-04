@@ -255,7 +255,7 @@ def html_axe():
     return (
         '<div class="ligne">'
         '<span class="nom"></span><span></span>'
-        f'<div class="frise axe">{graduations}</div>'
+        f'<div class="frise axe">{graduations}<span class="curseur-heure"></span></div>'
         '<span></span><span></span><span></span>'
         '</div>'
     )
@@ -308,7 +308,35 @@ CSS = f"""
   .nuit > summary {{ list-style: none; cursor: pointer; border-radius: 4px; }}
   .nuit > summary::-webkit-details-marker {{ display: none; }}
   .nuit > summary:hover {{ background: rgba(255, 255, 255, 0.05); }}
+  .contenu.survol .ligne .frise:not(.axe)::after {{ content: ""; position: absolute; top: 0; bottom: 0;
+          left: var(--curseur-x); border-left: 1px solid rgba(255, 255, 255, 0.55); z-index: 2;
+          pointer-events: none; }}
+  .curseur-heure {{ display: none; position: absolute; top: 2px; left: var(--curseur-x);
+          transform: translateX(-50%); padding: 1px 6px; border-radius: 4px; z-index: 2;
+          background: {C_TEXTE}; color: {C_FOND}; font-size: 12px; font-variant-numeric: tabular-nums; }}
+  .contenu.survol .curseur-heure {{ display: block; }}
   .nuit .rapport {{ margin: 8px 0 14px; padding: 12px; background: #0b1220; border-radius: 10px; }}
+"""
+
+
+JS_CURSEUR = """
+// Vertical cursor line across night rows, with the matching time shown on the axis.
+(function () {
+  const contenu = document.querySelector('.contenu');
+  const heure = document.querySelector('.curseur-heure');
+  document.addEventListener('mousemove', e => {
+    const frise = e.target.closest('summary .frise');
+    if (!frise) { contenu.classList.remove('survol'); return; }
+    const r = frise.getBoundingClientRect();
+    const f = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1);
+    const minutes = Math.round(f * 12 * 60);  // axis spans 21h to 9h
+    const h = (21 + Math.floor(minutes / 60)) % 24, m = minutes % 60;
+    contenu.style.setProperty('--curseur-x', (f * 100) + '%');
+    heure.textContent = h + 'h' + String(m).padStart(2, '0');
+    contenu.classList.add('survol');
+  });
+  document.addEventListener('mouseleave', () => contenu.classList.remove('survol'));
+})();
 """
 
 
@@ -340,7 +368,7 @@ def ecrire_html(nuits, fichier_html):
 {html_axe()}
 </div>
 </div>
-<script>{JS_RAPPORT}</script>
+<script>{JS_RAPPORT}{JS_CURSEUR}</script>
 </body>
 </html>
 """
