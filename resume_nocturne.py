@@ -46,7 +46,12 @@ def charger_sommeil(date):
     """Duree de sommeil et temps au lit de la nuit, depuis data2.xlsx (calcul de main.py)."""
     for nuit in lire_donnees(FICHIER_SOMMEIL):
         if nuit["date"] == date:
-            return {"sommeil_h": nuit["sommeil"], "au_lit_h": nuit["lit"], "efficacite": nuit["eff"]}
+            segments = nuit["segments"]
+            # Nocturnal awakenings = gaps between sleep segments, in minutes since 20:00 (chart time base)
+            eveils = [[round((fin - 20) % 24 * 60, 1), round((reprise - 20) % 24 * 60, 1)]
+                      for (_, fin), (reprise, _) in zip(segments, segments[1:])]
+            return {"sommeil_h": nuit["sommeil"], "au_lit_h": nuit["lit"], "efficacite": nuit["eff"],
+                    "eveils": eveils}
     return None
 
 
@@ -268,7 +273,7 @@ def evenements_detailles(evenements):
 JS_RAPPORT = """
 const T_DEBUT = 120, T_FIN = 630; // minutes depuis 20h : 22h00 a 06h30
 
-function tracer(canvas, serie, indice, ymin, ymax, pas, couleur, seuils) {
+function tracer(canvas, serie, eveils, indice, ymin, ymax, pas, couleur, seuils) {
   const w = canvas.clientWidth;
   if (!w) return; // element masque (rapport replie)
   const h = 220, dpr = window.devicePixelRatio || 1;
@@ -296,6 +301,13 @@ function tracer(canvas, serie, indice, ymin, ymax, pas, couleur, seuils) {
     g.fillStyle = '#475569'; g.fillText((h2 % 24) + 'h', X(t), h - 6);
   }
 
+  // Light veil over nocturnal awakenings
+  g.fillStyle = 'rgba(100, 116, 139, 0.12)';
+  eveils.forEach(([t0, t1]) => {
+    const a = Math.max(t0, T_DEBUT), b = Math.min(t1, T_FIN);
+    if (b > a) g.fillRect(X(a), m.t, X(b) - X(a), ph);
+  });
+
   seuils.forEach(([v, c2]) => {
     g.setLineDash([5, 4]); g.strokeStyle = c2; g.beginPath();
     g.moveTo(m.l, Y(v)); g.lineTo(m.l + pw, Y(v)); g.stroke(); g.setLineDash([]);
@@ -314,11 +326,12 @@ function tracer(canvas, serie, indice, ymin, ymax, pas, couleur, seuils) {
 function dessinerRapport(rapport) {
   const source = rapport.querySelector('script[type="application/json"]');
   if (!source) return;
-  const serie = JSON.parse(source.textContent).serie;
+  const donnees = JSON.parse(source.textContent);
+  const serie = donnees.serie, eveils = donnees.eveils || [];
   const spo2 = rapport.querySelector('canvas.spo2');
   const pouls = rapport.querySelector('canvas.pouls');
-  if (spo2) tracer(spo2, serie, 1, 80, 100, 5, '#2a78d6', [[90, '#f59e0b'], [88, '#ef4444']]);
-  if (pouls) tracer(pouls, serie, 2, 40, 100, 20, '#ef4444', []);
+  if (spo2) tracer(spo2, serie, eveils, 1, 80, 100, 5, '#2a78d6', [[90, '#f59e0b'], [88, '#ef4444']]);
+  if (pouls) tracer(pouls, serie, eveils, 2, 40, 100, 20, '#ef4444', []);
 }
 
 function rafraichirRapports() {
@@ -472,7 +485,7 @@ def fragment_nuit(date):
     donnees = ""
     if ck:
         donnees = ('<script type="application/json">'
-                   + json.dumps({"serie": ck["serie"]}, separators=(",", ":"))
+                   + json.dumps({"serie": ck["serie"], "eveils": sam["eveils"]}, separators=(",", ":"))
                    + "</script>")
     return f'<div class="rapport">{"".join(blocs)}{donnees}</div>'
 
