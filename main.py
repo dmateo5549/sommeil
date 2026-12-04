@@ -387,6 +387,32 @@ JS_CURSEUR = """
 """
 
 
+JS_REPLI = """
+// Keep the clicked night under the pointer when its report is folded:
+// a bottom spacer stops the browser from clamping the scroll position,
+// then shrinks as the user scrolls back up.
+(function () {
+  const espace = document.createElement('div');
+  document.body.appendChild(espace);
+  function ajuster() {
+    const base = document.documentElement.scrollHeight - espace.offsetHeight;
+    espace.style.height = Math.max(0, window.scrollY + window.innerHeight - base) + 'px';
+  }
+  document.addEventListener('click', e => {
+    const summary = e.target.closest('details.nuit > summary');
+    if (!summary || !summary.parentElement.open) return;
+    const avant = summary.getBoundingClientRect().top;
+    espace.style.height = (espace.offsetHeight + summary.parentElement.offsetHeight) + 'px';
+    requestAnimationFrame(() => {
+      window.scrollBy(0, summary.getBoundingClientRect().top - avant);
+      ajuster();
+    });
+  }, true);
+  window.addEventListener('scroll', ajuster, { passive: true });
+})();
+"""
+
+
 def ecrire_html(nuits, fichier_html):
     # Import local : resume_nocturne importe ce module pour lire les donnees.
     from resume_nocturne import fragment_nuit, CSS_RAPPORT, JS_RAPPORT
@@ -416,7 +442,7 @@ def ecrire_html(nuits, fichier_html):
 {html_axe()}
 </div>
 </div>
-<script>{JS_RAPPORT}{JS_CURSEUR}</script>
+<script>{JS_RAPPORT}{JS_CURSEUR}{JS_REPLI}</script>
 </body>
 </html>
 """
