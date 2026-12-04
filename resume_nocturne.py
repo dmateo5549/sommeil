@@ -98,7 +98,6 @@ def statistiques_pouls(pouls):
         "mediane": mediane,
         "min": pouls.min(),
         "max": pouls.max(),
-        "ecart_type": pouls.std(),
         "repartition": {
             nom: {"duree_s": int(masque.sum()) * 2, "part": masque.sum() / total * 100}
             for nom, masque in intervalles.items()
@@ -462,7 +461,6 @@ def fragment_nuit(date):
             ("Moyenne", f"{fr(sp['moyenne'])} bpm"),
             ("Médiane", f"{sp['mediane']:.0f} bpm"),
             ("Intervalle (min – max)", f"{sp['min']:.0f} – {sp['max']:.0f} bpm"),
-            ("Écart-type", f"{fr(sp['ecart_type'])} bpm"),
             *[
                 (nom, f"{duree_secondes(r['duree_s'])} ({fr(r['part'])} %)")
                 for nom, r in sp["repartition"].items()

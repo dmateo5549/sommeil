@@ -216,7 +216,7 @@ Le rapport contient :
 - **Cartes** : durée de sommeil (calcul de `main.py`), SpO₂ moyenne et minimale, pouls moyen, IAH résiduel.
 - **Courbes** : SpO₂ (seuils de 90 % et 88 %) et fréquence cardiaque, de 22h à 6h30.
 - **Données Saturation (Checkme)** : SpO₂ moyenne, médiane et minimale, puis la répartition du temps en trois intervalles (95 % – 100 %, 90 % – 94 %, < 90 %), avec durée et pourcentage.
-- **Données BPM (Checkme)** : moyenne, médiane, intervalle (min – max), écart-type, répartition du temps (< 50 bpm, 50 – 69 bpm, ≥ 70 bpm), et nombre de pics (pouls supérieur à la médiane de 15 bpm pendant au moins 10 s).
+- **Données BPM (Checkme)** : moyenne, médiane, intervalle (min – max), répartition du temps (< 50 bpm, 50 – 69 bpm, ≥ 70 bpm), et nombre de pics (pouls supérieur à la médiane de 15 bpm pendant au moins 10 s).
 - **Données PPC (OSCAR)** : durée d'utilisation, pression P95, apnées obstructives, hypopnées, IAH résiduel.
 
 Les durées supérieures à une heure s'affichent en heures et minutes (ex. `6 h 16 min`).
