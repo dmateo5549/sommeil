@@ -219,13 +219,25 @@ def html_marques(nuit):
     return f'<div class="marques">{"".join(cases)}</div>'
 
 
+def html_nom(date):
+    """Night name split into fixed-width cells so arrows and slashes line up across rows."""
+    matin = date + dt.timedelta(days=1)
+    return (
+        f'<span class="nom">'
+        f'<span class="jour">{JOURS[date.weekday()]}</span><span class="date">{date:%d/%m}</span>'
+        f'<span class="fleche">→</span>'
+        f'<span class="jour">{JOURS[matin.weekday()]}</span><span class="date">{matin:%d/%m}</span>'
+        f'</span>'
+    )
+
+
 def html_ligne(nuit, cumul, rapport):
     """Une nuit : la ligne se deplie pour afficher son rapport."""
     classe_eff = "eff bas" if nuit["eff"] < 85 else "eff"
     cellule_cumul = f'<span class="cumul">{format_duree(cumul)}</span>' if cumul is not None else '<span></span>'
     return (
         f'<details class="nuit"><summary class="ligne">'
-        f'<span class="nom">{escape(nuit["label"])}</span>'
+        f'{html_nom(nuit["date"])}'
         f'{html_marques(nuit)}'
         f'<div class="frise">{html_frise(nuit)}</div>'
         f'<span class="duree">{format_duree(nuit["sommeil"])}</span>'
@@ -274,7 +286,11 @@ CSS = f"""
   .phrase {{ margin-left: auto; color: {C_ROUGE}; font-size: 12px; }}
   .ligne {{ display: grid; grid-template-columns: 150px 98px minmax(0, 1fr) 64px 64px 64px;
            align-items: center; height: 26px; }}
-  .nom {{ text-align: right; padding-right: 12px; white-space: nowrap; }}
+  .nom {{ display: flex; justify-content: flex-end; padding-right: 12px; white-space: nowrap;
+          font-variant-numeric: tabular-nums; }}
+  .nom .jour {{ width: 26px; }}
+  .nom .date {{ width: 34px; text-align: right; }}
+  .nom .fleche {{ width: 20px; text-align: center; }}
   .marques {{ display: flex; width: 98px; height: 26px; }}
   .case {{ position: relative; width: 14px; height: 26px; flex: none; }}
   .case .marque {{ position: absolute; left: 50%; top: 50%; width: 11px; height: 11px;
