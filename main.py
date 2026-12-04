@@ -217,18 +217,19 @@ def html_marques(nuit):
     return f'<div class="marques">{"".join(cases)}</div>'
 
 
-def html_ligne(nuit, cumul):
+def html_ligne(nuit, cumul, rapport):
+    """Une nuit : la ligne se deplie pour afficher son rapport."""
     classe_eff = "eff bas" if nuit["eff"] < 85 else "eff"
     cellule_cumul = f'<span class="cumul">{format_duree(cumul)}</span>' if cumul is not None else '<span></span>'
     return (
-        f'<div class="ligne">'
+        f'<details class="nuit"><summary class="ligne">'
         f'<span class="nom">{escape(nuit["label"])}</span>'
         f'{html_marques(nuit)}'
         f'<div class="frise">{html_frise(nuit)}</div>'
         f'<span class="duree">{format_duree(nuit["sommeil"])}</span>'
         f'{cellule_cumul}'
         f'<span class="{classe_eff}">{nuit["eff"]:.0f} %</span>'
-        f'</div>'
+        f'</summary>{rapport}</details>'
     )
 
 
@@ -286,14 +287,23 @@ CSS = f"""
   .cumul {{ text-align: center; color: {C_CUMUL}; font-size: 11px; }}
   .eff {{ text-align: right; font-size: 12px; }}
   .eff.bas {{ color: {C_ROUGE}; }}
+  .nuit > summary {{ list-style: none; cursor: pointer; border-radius: 4px; }}
+  .nuit > summary::-webkit-details-marker {{ display: none; }}
+  .nuit > summary:hover {{ background: rgba(255, 255, 255, 0.05); }}
+  .nuit .rapport {{ margin: 8px 0 14px; padding: 12px; background: #0b1220; border-radius: 10px; }}
 """
 
 
 def ecrire_html(nuits, fichier_html):
+    # Import local : resume_nocturne importe ce module pour lire les donnees.
+    from resume_nocturne import fragment_nuit, CSS_RAPPORT, JS_RAPPORT
+
     cumuls = cumul_hebdo(nuits)
     sous85 = 100.0 * sum(1 for nuit in nuits if nuit["eff"] < 85) / len(nuits)
     phrase = f"{sous85:.0f} % des nuits ont une efficacité de sommeil inférieure à 85 %"
-    lignes = "".join(html_ligne(nuit, cumuls.get(nuit["date"])) for nuit in nuits)
+    lignes = "".join(
+        html_ligne(nuit, cumuls.get(nuit["date"]), fragment_nuit(nuit["date"])) for nuit in nuits
+    )
 
     page = f"""<!DOCTYPE html>
 <html lang="fr">
@@ -301,7 +311,7 @@ def ecrire_html(nuits, fichier_html):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Graphique du sommeil</title>
-<style>{CSS}</style>
+<style>{CSS}{CSS_RAPPORT}</style>
 </head>
 <body>
 <div class="graphique">
@@ -311,6 +321,7 @@ def ecrire_html(nuits, fichier_html):
 {html_axe()}
 </div>
 </div>
+<script>{JS_RAPPORT}</script>
 </body>
 </html>
 """

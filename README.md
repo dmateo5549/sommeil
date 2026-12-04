@@ -21,7 +21,9 @@ Le résultat est une page HTML5 autonome, `graphique_sommeil.html`. Le graphique
 |---|---|
 | `main.py` | Script principal : lit le fichier Excel, calcule les indicateurs et trace le graphique |
 | `data2.xlsx` | Fichier de données utilisé par défaut |
-| `graphique_sommeil.html` | Page HTML5 générée par le script |
+| `graphique_sommeil.html` | Page HTML5 générée par `main.py` : graphique de toutes les nuits, chaque ligne se déplie pour afficher le rapport de la nuit |
+| `resume_nocturne.py` | Génère le rapport d'une nuit (indicateurs, courbes, tableaux) et le fragment réutilisé par le graphique |
+| `resume_nocturne.html` | Rapport autonome d'une nuit, généré par `resume_nocturne.py` |
 | `datas/` | Exports CSV bruts de l'appareil de mesure (non utilisés par `main.py`) |
 | `AGENTS.md` | Consignes de travail pour les assistants de code |
 
@@ -186,6 +188,8 @@ Page HTML enregistrée : graphique_sommeil.html
 
 Chaque ligne horizontale correspond à une nuit. L'axe horizontal représente l'heure, de 21 h à 9 h du matin.
 
+Cliquer sur une ligne de nuit affiche le rapport de cette nuit (voir [Rapport de nuit](#rapport-de-nuit)).
+
 Les repères sont rangés dans une colonne entre la date et le graphique, avec 7 emplacements fixes. Les 4 premiers sont utilisés (pleine lune, week-end, natation, café), les 3 suivants sont réservés pour de futurs repères. Pour en ajouter un, il suffit de compléter la liste `REPERES` dans `main.py`.
 
 - **Barre bleu foncé (Eveil)** : temps passé au lit, du coucher au lever.
@@ -197,6 +201,39 @@ Les repères sont rangés dans une colonne entre la date et le graphique, avec 7
 - **Colonne de droite** : durée de sommeil (ex. `7h05`) et efficacité du sommeil en pourcentage. L'efficacité s'affiche en rouge lorsqu'elle est inférieure à 85 %.
 - **Cumul hebdomadaire (rose)** : affiché sur la ligne du dimanche, entre la durée et l'efficacité. C'est la somme des durées de sommeil du lundi au dimanche. Il n'apparaît que pour les semaines complètes (7 nuits).
 - **Phrase en haut à droite** : pourcentage des nuits dont l'efficacité est inférieure à 85 %.
+
+### Rapport de nuit
+
+Cliquer sur une ligne de nuit déplie le rapport correspondant juste en dessous ; un nouveau clic le replie. Les courbes se dessinent à l'ouverture.
+
+Le rapport contient :
+- **Cartes** : durée de sommeil (calcul de `main.py`), SpO₂ moyenne et minimale, pouls moyen, IAH résiduel.
+- **Courbes** : SpO₂ (seuils de 90 % et 88 %) et fréquence cardiaque, de 22h à 6h30.
+- **Données Saturation (Checkme)** : SpO₂ moyenne, médiane et minimale, puis la répartition du temps en trois intervalles (95 % – 100 %, 90 % – 94 %, < 90 %), avec durée et pourcentage.
+- **Données BPM (Checkme)** : moyenne, médiane, intervalle (min – max), écart-type, répartition du temps (< 50 bpm, 50 – 69 bpm, ≥ 70 bpm), et nombre de pics (pouls supérieur à la médiane de 15 bpm pendant au moins 10 s).
+- **Données PPC (OSCAR)** : durée d'utilisation, pression P95, apnées obstructives, hypopnées, IAH résiduel.
+
+Les durées supérieures à une heure s'affichent en heures et minutes (ex. `6 h 16 min`).
+
+Sources :
+- **Samsung** (`data2.xlsx`) : durée de sommeil et temps au lit, via `main.py`.
+- **Checkme** (`datas/Checkme*.csv`) : SpO₂ et pouls, une mesure toutes les 2 secondes. Seules les nuits du 18 au 20 novembre 2026 ont ces données.
+- **OSCAR** (`oscar.db`, dans `~/Documents/OSCAR20_Data`) : sessions PPC, pression et événements respiratoires.
+- **ResMed** (fichiers `*_BRP.edf` du même dossier) : débit brut, utilisé pour mesurer la durée des hypopnées.
+
+Une hypopnée est reconnue lorsque le débit baisse d'au moins 30 % par rapport à sa valeur habituelle pendant au moins 10 s, dans une fenêtre de ±40 s autour de l'événement OSCAR. Sans cette baisse, elle est indiquée comme « non confirmée ». Lorsqu'aucun fichier de débit ne couvre l'événement, elle est indiquée « débit non disponible ».
+
+Une nuit sans données Checkme affiche un message à la place des courbes et du tableau SpO₂ ; une nuit sans données OSCAR affiche le même message à la place des données PPC.
+
+Utilisation :
+
+```bash
+"$HOME/work/envs/sommeil/bin/python" resume_nocturne.py 2026-11-19
+```
+
+Le rapport est enregistré dans `resume_nocturne.html`. Sans date, la nuit du 19 novembre 2026 est générée.
+
+Les chemins OSCAR et ResMed sont définis en tête de `resume_nocturne.py` (`DOSSIER_OSCAR`, `DOSSIER_RESMED`) ; ils correspondent à l'ordinateur où les données sont stockées.
 
 ## Calculs effectués
 
