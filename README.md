@@ -121,7 +121,7 @@ Le script lit par défaut le fichier `data2.xlsx`, feuille par défaut de pandas
 
 | Mots-clés recherchés | Colonne attendue (exemple) | Contenu |
 |---|---|---|
-| `jour` | `Jour` | Date de la nuit (ex. `2026-11-08`) |
+| `jour` | `Jour` | Date du réveil (ex. `2026-11-09` pour la nuit du 8 au 9 novembre). Le script en déduit la date du soir, qui identifie la nuit |
 | `couch` | `Couché à` | Heure du coucher (ex. `23h`, `22h30`) |
 | `endorm` | `Endormissement` | Délai d'endormissement (ex. `5min`) |
 | `heure` + `veil` | `Heure Réveils Nocturnes` | Heure du premier réveil nocturne (ex. `4h`) |
@@ -178,8 +178,8 @@ Le script :
 Exemple de sortie :
 
 ```
-Lun 16 2026-11-16  sommeil=5h25  eff=74.7 %
-Mar 17 2026-11-17  sommeil=6h55  eff=98.8 %
+dim 15/11 → lun 16/11 2026-11-15  sommeil=5h25  eff=74.7 %
+lun 16/11 → mar 17/11 2026-11-16  sommeil=6h55  eff=98.8 %
 ...
 Page HTML enregistrée : graphique_sommeil.html
 ```
@@ -188,18 +188,20 @@ Page HTML enregistrée : graphique_sommeil.html
 
 Chaque ligne horizontale correspond à une nuit. L'axe horizontal représente l'heure, de 21 h à 9 h du matin.
 
+Chaque ligne est nommée par le soir et le matin de la nuit, par exemple `jeu 03/12 → ven 04/12`.
+
 Cliquer sur une ligne de nuit affiche le rapport de cette nuit (voir [Rapport de nuit](#rapport-de-nuit)).
 
 Les repères sont rangés dans une colonne entre la date et le graphique, avec 7 emplacements fixes. Les 4 premiers sont utilisés (pleine lune, week-end, natation, café), les 3 suivants sont réservés pour de futurs repères. Pour en ajouter un, il suffit de compléter la liste `REPERES` dans `main.py`.
 
 - **Barre bleu foncé (Eveil)** : temps passé au lit, du coucher au lever.
 - **Barre bleue (Sommeil)** : temps de sommeil effectif. Une interruption apparaît lorsque la nuit comporte des réveils nocturnes.
-- **Carré gris clair (Week-End)** : nuit du samedi ou du dimanche.
+- **Carré gris clair (Week-End)** : nuit du vendredi au samedi ou du samedi au dimanche.
 - **Carré cyan (Natation la veille)** : une séance de natation a été faite la veille.
 - **Carré rouge (1 Café la veille)** : un café a été bu la veille.
 - **Rond jaune (Pleine lune)** : la nuit est une nuit de pleine lune (voir [Calculs effectués](#calculs-effectués)).
 - **Colonne de droite** : durée de sommeil (ex. `7h05`) et efficacité du sommeil en pourcentage. L'efficacité s'affiche en rouge lorsqu'elle est inférieure à 85 %.
-- **Cumul hebdomadaire (rose)** : affiché sur la ligne du dimanche, entre la durée et l'efficacité. C'est la somme des durées de sommeil du lundi au dimanche. Il n'apparaît que pour les semaines complètes (7 nuits).
+- **Cumul hebdomadaire (rose)** : affiché sur la ligne `dim → lun`, entre la durée et l'efficacité. C'est la somme des durées de sommeil des nuits commençant du lundi soir au dimanche soir. Il n'apparaît que pour les semaines complètes (7 nuits).
 - **Phrase en haut à droite** : pourcentage des nuits dont l'efficacité est inférieure à 85 %.
 
 ### Rapport de nuit
@@ -223,7 +225,7 @@ Sources :
 
 Une hypopnée est reconnue lorsque le débit baisse d'au moins 30 % par rapport à sa valeur habituelle pendant au moins 10 s, dans une fenêtre de ±40 s autour de l'événement OSCAR. Sans cette baisse, elle est indiquée comme « non confirmée ». Lorsqu'aucun fichier de débit ne couvre l'événement, elle est indiquée « débit non disponible ».
 
-Une nuit sans données Checkme affiche un message à la place des courbes et du tableau SpO₂ ; une nuit sans données OSCAR affiche le même message à la place des données PPC.
+Une nuit sans données Checkme n'affiche ni courbes ni tableaux SpO₂ et BPM ; une nuit sans données OSCAR n'affiche pas de tableau PPC. Aucun message ne les remplace.
 
 Utilisation :
 

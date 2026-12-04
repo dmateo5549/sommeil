@@ -143,6 +143,9 @@ def charger_oscar(date):
     """Sessions PPC de la nuit (debut entre 18h la veille et 12h le lendemain)."""
     debut = dt.datetime.combine(date, dt.time(18)).astimezone(dt.timezone.utc)
     fin = (dt.datetime.combine(date, dt.time(12)) + dt.timedelta(days=1)).astimezone(dt.timezone.utc)
+    if not (DOSSIER_OSCAR / "oscar.db").exists():
+        print(f"Avertissement : base OSCAR introuvable ({DOSSIER_OSCAR / 'oscar.db'}), nuit du {date} sans données PPC.")
+        return None
     c = sqlite3.connect(f"file:{DOSSIER_OSCAR / 'oscar.db'}?mode=ro", uri=True)
     sessions = c.execute(
         "select id, start_time, end_time from sessions where start_time between ? and ? order by start_time",
@@ -354,7 +357,6 @@ CSS_RAPPORT = """
   .tableau td + td { text-align: right; font-weight: 600; }
   .tableau tr:nth-child(even) td { background: #f5f9fe; }
   .note { font-size: 11px; color: #92400e; font-weight: 400; }
-  .absent { background: #fff; border: 1px dashed #94a3b8; border-radius: 10px; padding: 10px 14px; color: #475569; margin-bottom: 14px; }
 """
 
 CSS_PAGE = """
@@ -389,15 +391,11 @@ def tableau(titre, lignes):
     return f'<div class="tableau"><h2>{escape(titre)}</h2><table>{corps}</table></div>'
 
 
-def absent(message):
-    return f'<div class="absent">{escape(message)}</div>'
-
-
 def fragment_nuit(date):
     """Contenu HTML du rapport d'une nuit (sans en-tete de page), pour depliage ou page autonome."""
     sam = charger_sommeil(date)
     if not sam:
-        return absent("Données de sommeil absentes pour cette nuit.")
+        return ""
     ck = charger_checkme(date)
     osc = charger_oscar(date)
 
@@ -433,8 +431,6 @@ def fragment_nuit(date):
             '<h2>Fréquence cardiaque (BPM)</h2><canvas class="pouls"></canvas>'
             '</div>'
         )
-    else:
-        blocs.append(absent("Courbes de saturation et de pouls non disponibles pour cette nuit."))
 
     tables = []
     if ck:
@@ -470,8 +466,8 @@ def fragment_nuit(date):
                              if hyp_non_confirmee else "")),
             ("IAH résiduel", f"{fr(iah)} /h"),
         ]))
-    blocs.append(f'<div class="tableaux">{"".join(tables)}</div>' if tables
-                 else absent("Données PPC et saturation non disponibles pour cette nuit."))
+    if tables:
+        blocs.append(f'<div class="tableaux">{"".join(tables)}</div>')
 
     donnees = ""
     if ck:

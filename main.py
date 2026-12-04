@@ -27,7 +27,7 @@ C_LUNE = "#f5c542"
 C_CUMUL = "#f472b6"
 C_CAFE = "#ef4444"
 
-JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+JOURS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"]
 MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
 GRADUATIONS = ["21h", "23h", "1h", "3h", "5h", "7h", "9h"]
 
@@ -128,9 +128,11 @@ def lire_donnees(fichier):
         lever = parse_heure(row.get(c_lever))
         if couche is None or lever is None:
             continue
-        date = parse_date(row[c_jour])
-        if date is None:
+        matin = parse_date(row[c_jour])
+        if matin is None:
             continue
+        # The Excel "Jour" column holds the wake-up date; a night is identified by its evening date.
+        date = matin - dt.timedelta(days=1)
         endo = parse_heure(row.get(c_endo)) or 0.0
         rev = parse_heure(row.get(c_rev))
         duree_rev = parse_heure(row.get(c_duree)) or 0.0
@@ -152,8 +154,8 @@ def lire_donnees(fichier):
 
         nuits.append({
             "date": date,
-            "label": f"{JOURS[date.weekday()]} {date.day} {MOIS[date.month - 1]}",
-            "weekend": date.weekday() >= 5,
+            "label": f"{JOURS[date.weekday()]} {date:%d/%m} → {JOURS[matin.weekday()]} {matin:%d/%m}",
+            "weekend": date.weekday() in (4, 5),  # nights Fri->Sat and Sat->Sun
             "nage": nage,
             "cafe": cafe,
             "pleine_lune": nuit_pleine_lune(date),
@@ -265,12 +267,12 @@ CSS = f"""
   .graphique {{ max-width: 1400px; margin: 0 auto; overflow-x: auto; }}
   .contenu {{ min-width: 760px; }}
   .legende {{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
-             padding: 0 0 14px 120px; font-size: 11px; }}
+             padding: 0 0 14px 150px; font-size: 11px; }}
   .item {{ display: inline-flex; align-items: center; gap: 6px; }}
   .pastille {{ display: inline-block; width: 11px; height: 11px; border-radius: 2px; }}
   .pastille.rond {{ border-radius: 50%; }}
   .phrase {{ margin-left: auto; color: {C_ROUGE}; font-size: 12px; }}
-  .ligne {{ display: grid; grid-template-columns: 120px 98px minmax(0, 1fr) 64px 64px 64px;
+  .ligne {{ display: grid; grid-template-columns: 150px 98px minmax(0, 1fr) 64px 64px 64px;
            align-items: center; height: 26px; }}
   .nom {{ text-align: right; padding-right: 12px; white-space: nowrap; }}
   .marques {{ display: flex; width: 98px; height: 26px; }}
