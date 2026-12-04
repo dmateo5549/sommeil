@@ -129,8 +129,10 @@ Le script lit par défaut le fichier `data2.xlsx`, feuille par défaut de pandas
 | `lever` | `Lever à` | Heure du lever (ex. `7h30`) |
 | `sport` | `Sport la veille` | Activité de la veille ; la mention « nage » active le repère de natation |
 | `caf` | `Café la veille` | Heure du café de la veille ; une valeur présente active le repère café |
+| `qualit` | `Qualité de la nuit (1 à 5)` | Qualité ressentie de la nuit, note de 1 à 5 |
+| `forme` | `Forme au réveil (1 à 5)` | Forme ressentie au réveil, note de 1 à 5 |
 
-Les colonnes `Durée Sommeil`, `Qualité de la nuit`, `Score`, `IAH` et les autres indicateurs sont présentes dans l'export mais ne sont pas utilisées par le script.
+Les colonnes `Durée Sommeil`, `Score`, `IAH` et les autres indicateurs sont présentes dans l'export mais ne sont pas utilisées par le script.
 
 ### Formats d'heure acceptés
 
@@ -200,8 +202,10 @@ Les repères sont rangés dans une colonne entre la date et le graphique, avec 7
 - **Carré cyan (Natation la veille)** : une séance de natation a été faite la veille.
 - **Carré rouge (1 Café la veille)** : un café a été bu la veille.
 - **Rond jaune (Pleine lune)** : la nuit est une nuit de pleine lune (voir [Calculs effectués](#calculs-effectués)).
-- **Colonne de droite** : durée de sommeil (ex. `7h05`) et efficacité du sommeil en pourcentage. L'efficacité s'affiche en rouge lorsqu'elle est inférieure à 85 %.
-- **Cumul hebdomadaire (rose)** : affiché sur la ligne `dim → lun`, entre la durée et l'efficacité. C'est la somme des durées de sommeil des nuits commençant du lundi soir au dimanche soir. Il n'apparaît que pour les semaines complètes (7 nuits).
+- **Colonnes de droite** : chaque colonne porte un titre (Dormi, Cumul, Efficacité, Qualité, Forme).
+- **Dormi et Efficacité** : durée de sommeil (ex. `7h05`) et efficacité du sommeil en pourcentage. L'efficacité s'affiche en rouge lorsqu'elle est inférieure à 85 %.
+- **Cumul (rose)** : cumul hebdomadaire, affiché sur la ligne `dim → lun`. C'est la somme des durées de sommeil des nuits commençant du lundi soir au dimanche soir. Il n'apparaît que pour les semaines complètes (7 nuits).
+- **Jauges Qualité et Forme** : à droite de l'efficacité, la qualité ressentie de la nuit et la forme au réveil, en 5 points. Les points sont rouges pour une note de 1 ou 2, neutres pour 3, verts pour 4 ou 5. Une nuit sans note n'a pas de jauge ; survoler une jauge affiche la note.
 - **Phrase en haut à droite** : pourcentage des nuits dont l'efficacité est inférieure à 85 %.
 
 ### Rapport de nuit

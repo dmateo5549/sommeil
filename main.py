@@ -26,6 +26,8 @@ C_NAGE = "#38bdf8"
 C_LUNE = "#f5c542"
 C_CUMUL = "#f472b6"
 C_CAFE = "#ef4444"
+C_VERT = "#6ee7a0"
+C_POINT_VIDE = "#3a3a3a"
 
 JOURS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"]
 MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
@@ -75,6 +77,15 @@ def parse_date(v):
     return pd.to_datetime(v).date()
 
 
+def parse_note(v):
+    """Rating from 1 to 5, or None if missing or out of range."""
+    try:
+        n = int(round(float(v)))
+    except (TypeError, ValueError):
+        return None
+    return n if 1 <= n <= 5 else None
+
+
 def en_utc(d):
     """Convertit une date/heure locale naive en date ephem (UTC)."""
     return ephem.Date(d.astimezone(dt.timezone.utc).replace(tzinfo=None))
@@ -121,6 +132,8 @@ def lire_donnees(fichier):
     c_lever = colonne(df, "lever")
     c_sport = colonne(df, "sport")
     c_cafe = colonne(df, "caf")
+    c_qualite = colonne(df, "qualit")
+    c_forme = colonne(df, "forme")
 
     nuits = []
     for _, row in df.iterrows():
@@ -139,6 +152,8 @@ def lire_donnees(fichier):
         v_sport = row.get(c_sport)
         nage = isinstance(v_sport, str) and "nage" in v_sport.lower()
         cafe = parse_heure(row.get(c_cafe)) is not None
+        qualite = parse_note(row.get(c_qualite))
+        forme = parse_note(row.get(c_forme))
 
         au_lit = (lever - couche) % 24.0
         sommeil = au_lit - endo - duree_rev
@@ -163,6 +178,8 @@ def lire_donnees(fichier):
             "segments": segments,
             "sommeil": sommeil,
             "eff": eff,
+            "qualite": qualite,
+            "forme": forme,
         })
     return nuits
 
@@ -231,6 +248,17 @@ def html_nom(date):
     )
 
 
+def html_jauge(note):
+    """Five dots, the first `note` ones filled; colour depends on the rating."""
+    if note is None:
+        return '<span class="jauge"></span>'
+    couleur = C_ROUGE if note <= 2 else (C_TEXTE if note == 3 else C_VERT)
+    points = "".join(
+        f'<i style="background:{couleur if i < note else C_POINT_VIDE}"></i>' for i in range(5)
+    )
+    return f'<span class="jauge" title="{note}/5">{points}</span>'
+
+
 def html_ligne(nuit, cumul, rapport):
     """Une nuit : la ligne se deplie pour afficher son rapport."""
     classe_eff = "eff bas" if nuit["eff"] < 85 else "eff"
@@ -243,6 +271,7 @@ def html_ligne(nuit, cumul, rapport):
         f'<span class="duree">{format_duree(nuit["sommeil"])}</span>'
         f'{cellule_cumul}'
         f'<span class="{classe_eff}">{nuit["eff"]:.0f} %</span>'
+        f'{html_jauge(nuit["qualite"])}{html_jauge(nuit["forme"])}'
         f'</summary>{rapport}</details>'
     )
 
@@ -256,7 +285,20 @@ def html_axe():
         '<div class="ligne">'
         '<span class="nom"></span><span></span>'
         f'<div class="frise axe">{graduations}<span class="curseur-heure"></span></div>'
-        '<span></span><span></span><span></span>'
+        '<span></span><span></span><span></span><span></span><span></span>'
+        '</div>'
+    )
+
+
+def html_entete():
+    """Header row naming the columns on the right of the chart."""
+    return (
+        '<div class="ligne entete">'
+        '<span class="nom"></span><span></span><span></span>'
+        '<span class="titre-col duree">Dormi</span>'
+        '<span class="titre-col centre">Cumul</span>'
+        '<span class="titre-col">Efficacité</span>'
+        '<span class="titre-col">Qualité</span><span class="titre-col">Forme</span>'
         '</div>'
     )
 
@@ -264,7 +306,6 @@ def html_axe():
 def html_legende(phrase):
     entrees = [(C_LIT, "carre", "Eveil"), (C_SOMMEIL, "carre", "Sommeil")]
     entrees += [(couleur, forme, libelle) for _, couleur, forme, libelle in REPERES]
-    entrees.append((C_CUMUL, "carre", "Cumul semaine"))
     items = "".join(
         f'<span class="item"><i class="pastille {forme}" style="background:{couleur}"></i>{escape(texte)}</span>'
         for couleur, forme, texte in entrees
@@ -284,7 +325,7 @@ CSS = f"""
   .pastille {{ display: inline-block; width: 11px; height: 11px; border-radius: 2px; }}
   .pastille.rond {{ border-radius: 50%; }}
   .phrase {{ margin-left: auto; color: {C_ROUGE}; font-size: 12px; }}
-  .ligne {{ display: grid; grid-template-columns: 150px 98px minmax(0, 1fr) 64px 64px 64px;
+  .ligne {{ display: grid; grid-template-columns: 150px 98px minmax(0, 1fr) 64px 64px 64px 64px 64px;
            align-items: center; height: 26px; }}
   .nom {{ display: flex; justify-content: flex-end; padding-right: 12px; white-space: nowrap;
           font-variant-numeric: tabular-nums; }}
@@ -305,6 +346,12 @@ CSS = f"""
   .cumul {{ text-align: center; color: {C_CUMUL}; font-size: 11px; }}
   .eff {{ text-align: right; font-size: 12px; }}
   .eff.bas {{ color: {C_ROUGE}; }}
+  .jauge {{ display: flex; justify-content: flex-end; gap: 3px; }}
+  .jauge i {{ width: 6px; height: 6px; border-radius: 50%; }}
+  .ligne.entete {{ height: 16px; }}
+  .titre-col {{ text-align: right; font-size: 11px; }}
+  .titre-col.duree {{ text-align: left; }}
+  .titre-col.centre {{ text-align: center; }}
   .nuit > summary {{ list-style: none; cursor: pointer; border-radius: 4px; }}
   .nuit > summary::-webkit-details-marker {{ display: none; }}
   .nuit > summary:hover {{ background: rgba(255, 255, 255, 0.05); }}
@@ -364,6 +411,7 @@ def ecrire_html(nuits, fichier_html):
 <div class="graphique">
 <div class="contenu">
 {html_legende(phrase)}
+{html_entete()}
 {lignes}
 {html_axe()}
 </div>
